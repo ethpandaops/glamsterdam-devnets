@@ -268,6 +268,7 @@ gen_kubernetes_config_disabled_services:
 
 # role: ethpandaops.general.xatu_sentry
 xatu_sentry_container_image: "{{ default_tooling_images.xatu_sentry }}"
+xatu_sentry_container_memory: 1g
 xatu_sentry_config_name: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
 # Per-devnet xatu pipeline (mca-xatu-devnets in platform): the ingest host is
 # derived from the network name so new devnets need no wiring here.
