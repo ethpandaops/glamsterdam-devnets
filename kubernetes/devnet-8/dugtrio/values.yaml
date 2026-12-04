@@ -34,8 +34,6 @@ dugtrio:
 
   dugtrioFrontendTitle: "Dugtrio: glamsterdam-devnet-8"
   dugtrioProxyCount: 2
-  dugtrioProxyBlockedPaths:
-    - "^/teku/v[0-9]+/admin/.*"
 
   endpoints:
   - url: https://<path:../../secrets.sops.yaml#ethereum | jsonPath {.testnets.glamsterdam-devnets.node_ingress.combined}>@bn-bootnode-1.srv.glamsterdam-devnet-8.ethpandaops.io
