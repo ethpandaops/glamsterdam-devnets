@@ -89,3 +89,9 @@ prometheus_config: |
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
