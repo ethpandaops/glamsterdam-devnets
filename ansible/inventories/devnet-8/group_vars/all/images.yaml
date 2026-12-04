@@ -24,7 +24,7 @@ default_tooling_images:
   buildoor: ethpandaops/buildoor:main-latest
   authenticatoor: ethpandaops/service-authenticatoor:main-latest
   upgradoor: ghcr.io/ethpandaops/upgradoor:master-latest
-  xatu_sentry: ethpandaops/xatu:1.30.2
+  xatu_sentry: ghcr.io/ethpandaops/xatu:feat-rust-d8162ed-debian
   xatu_cannon: ethpandaops/xatu:latest
   xatu_mimicry: ethpandaops/xatu:latest
   xatu_cl_mimicry: ethpandaops/xatu:latest
