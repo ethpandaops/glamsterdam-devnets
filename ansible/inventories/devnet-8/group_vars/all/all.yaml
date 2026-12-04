@@ -315,8 +315,9 @@ xatu_sentry_config: |
     config:
       address: {{ xatu_sentry_config_server_address }}
       tls: {{ xatu_sentry_config_server_tls_enabled }}
-      maxQueueSize: 100000
-      workers: 5
+      maxQueueSize: 250000
+      workers: 20
+      maxExportBatchSize: 64
       headers:
         authorization: "Basic {{ (xatu_sentry_config_server_auth_user + ":" + xatu_sentry_config_server_auth_password) | b64encode }}"
 
