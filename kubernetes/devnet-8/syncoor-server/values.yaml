@@ -10,6 +10,9 @@ syncoor-server:
             repository: ghcr.io/ethpandaops/syncoor
             tag: master
             pullPolicy: Always
+          envFrom:
+            - secretRef:
+                identifier: secretenv
           resources:
             requests:
               cpu: 200m
