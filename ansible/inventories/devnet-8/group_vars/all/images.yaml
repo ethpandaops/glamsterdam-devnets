@@ -7,7 +7,7 @@ default_ethereum_client_images:
   prysm: offchainlabs/prysm-beacon-chain:v7.3.2
   prysm_validator: offchainlabs/prysm-validator:v7.3.2
   teku: consensys/teku:26.10.3
-  grandine: sifrai/grandine:3.0.0-rc.1
+  grandine: sifrai/grandine:3.0.0-rc.5
   ### Execution layer clients
   besu: hyperledger/besu:26.11.1
   geth: ethereum/client-go:v1.17.10
