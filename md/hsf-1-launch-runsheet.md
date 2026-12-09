@@ -76,6 +76,9 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
   gets swapped for the built-in one. If a restored erigon gets stuck at the first post-genesis block with
   every newPayload returning SYNCING, add `--snap.stop` (host_vars `erigon_host_extra_args`).
   `lodestar-erigon-1` already has it, inherited from hsf-0.
+  On a cold restored DB, erigon's txpool took about 2 minutes to start ("[txpool] Started"). Until then,
+  every build hung ("Stopping/Discarded block builder due to max build time exceeded"). The fleet starts
+  ELs long before genesis, so this only matters if an erigon is restarted near a proposal.
 - **nimbus CL ignores `GAS_LIMIT_SCHEDULE`** (still "Unknown constants" in v26.11.2). `--suggested-gas-limit=200000000`
   stays, or its blocks pull the limit back toward 60M after the fork. The schedule is advisory
   (consensus-specs beta.5: "introduces no new validity rules").
@@ -125,6 +128,18 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
   - geth v1.17.11: OK. Extracted size 128 GB. Warns that `eip170Block` is unset (deprecated fallback, harmless).
   - All five report genesis `0xbbe3…`, head 4170000 = `0x97690e56…`, chain id `0x88bb0`, current fork
     id `0x23aa1351`, and next activation = the test genesis's amsterdamTime.
+- **End-to-end hoodi shadowfork (Kurtosis `config/hoodi-sf-erigon.yaml`):** erigon v3.8.3 + lighthouse
+  v8.4.0-rc.1 on the real hoodi 4170000 snapshot, ethereum-package's egg shadowfork flow, Gloas at epoch 2.
+  - Before the fork, `eth_config` showed fork id `0x23aa1351` (real hoodi's). At slot 64 it became
+    `0x74d21afa`, and the blocks became `gloas` with `blockAccessListHash` and `slotNumber` in the EL header.
+  - Epoch 2 was justified at 97% target participation and finalized at slot 128.
+    That's 119 EL blocks in 128 slots: the first 9 slots were missed while erigon's txpool started
+    (see the erigon gotcha), and no slot was missed after that.
+  - The EIP-8282 deposit contract has code on hoodi state. The gas limit climbed from 60M toward the 200M target.
+  - Blocks were empty: spamoor's Kurtosis-funded wallets have no balance on hoodi state.
+  - Kurtosis-only noise: erigon found real hoodi peers (the package has no `--nodiscover`; the fleet
+    does), the VC's `--builder-proposals` had no builder (500 on register_validator), and dora asked
+    for envelopes of pre-Gloas blocks (404).
 - **Flags:** every flag the roles and group_vars pass was checked against each image's `--help`. Hidden
   flags (teku `--X...`, nimbus-el `--debug-*`) and the nethermind `Discovery.*` keys were verified by
   starting the binaries.
