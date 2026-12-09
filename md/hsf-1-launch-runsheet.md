@@ -80,9 +80,19 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
   stays, or its blocks pull the limit back toward 60M after the fork. The schedule is advisory
   (consensus-specs beta.5: "introduces no new validity rules").
 - **nethermind 2.3.0:** `Init.MemoryHint` is ignored (dropped). `Discovery.Bootnodes` is deprecated, so
-  `Network.Bootnodes` is used. Opening the 2.2.2 snapshot starts a one-way receipts migration in the
-  background. `Pruning.Mode=None` on a flat DB means archive. See the local DB check below for what the
-  hoodi snapshot actually does.
+  `Network.Bootnodes` is used.
+  - The hoodi snapshot never processed genesis, so 2.3.0 rebuilds it on top of the restored state at
+    start-up. The banner then prints `Genesis hash : 0xc62fcaaa…`. This is harmless: block 0 stays
+    `0xbbe3…`, and the fork id and eth Status both use the block tree's genesis (`eth_config` returns
+    `0x23aa1351`). From an empty datadir, our genesis.json gives `0xbbe3…`.
+  - Start-up re-executes blocks 4169863–4170000, because the snapshot's persisted state is 138 blocks behind head.
+  - `ReceiptTxHashesMigration` (2.3.0) rewrites old receipts from head down to the oldest stored block. It runs in the
+    background, waits until the node stops syncing, and yields to block processing. This is the same
+    upgrade path real hoodi operators take. If it competes with block processing at the fork,
+    `--Receipt.StoreTxHashes=false` turns it off; the cost is slower `eth_getLogs`.
+  - The state backend (flat or patricia) is picked from what the snapshot ships. Check
+    `State backend:` in the first start-up log. `Pruning.Mode=None` keeps all state, which is fine
+    for the life of a shadowfork.
 - **teku:** `JAVA_OPTS=-XX:-UseBASE64Intrinsics` (CVE-2026-114938 stopgap, as on devnet-8). Graffiti
   uses `inventory_hostname`, because teku rejects graffiti over 32 bytes.
 - **bootnodoor** fork ids hash the real hoodi genesis (set in bootnode.yaml), not `deposit_contract_block_hash.txt`.
@@ -98,9 +108,10 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
   and BPO2 at genesis, Gloas at epoch 4, spamoor from genesis, egg 6.2.11 via ethereum-package.
   - Forked at slot 128. All 7 ELs stayed on one head, all CLs agreed, and the chain finalized every epoch
     after the fork.
-  - About 10% of slots were missed or orphaned after the fork. The host was overloaded at the time
-    (a parallel snapshot extraction, two other enclaves, swap), and lighthouse logged
-    "Block broadcast was delayed".
+  - In epochs 4–9, 29 of 189 slots were empty. Most fell in epochs 4–5, while a parallel snapshot
+    extraction saturated the host's disk (lighthouse logged "Block broadcast was delayed").
+    Epochs 6–9 had 4 of 125 (3%).
+  - buildoor never got a builder active: the fork came before its deposit could finalize.
 - **Genesis:** egg 6.2.11 shadowfork output for hoodi 4170000. The CL config has every key hoodi's
   config has. besu 26.11.3 loads the EL genesis with hoodi's genesis hash, fork id `0x23aa1351` and next
   activation = amsterdamTime.
@@ -109,7 +120,11 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
   560048, `eth_config` next = amsterdamTime, builder contracts listed.
   - erigon v3.8.3: OK. Genesis block body is pruned; the fork id matches real hoodi.
   - reth v2.12.1: OK.
-  - nethermind, besu, geth: see `~/devnets/hsf-1/db-check-part2.log`.
+  - besu 26.11.3: OK (Bonsai, full flat DB). Extracted size 112 GB.
+  - nethermind 2.3.0: OK, see the nethermind gotcha above. Extracted size 112 GB.
+  - geth v1.17.11: OK. Extracted size 128 GB. Warns that `eip170Block` is unset (deprecated fallback, harmless).
+  - All five report genesis `0xbbe3…`, head 4170000 = `0x97690e56…`, chain id `0x88bb0`, current fork
+    id `0x23aa1351`, and next activation = the test genesis's amsterdamTime.
 - **Flags:** every flag the roles and group_vars pass was checked against each image's `--help`. Hidden
   flags (teku `--X...`, nimbus-el `--debug-*`) and the nethermind `Discovery.*` keys were verified by
   starting the binaries.
