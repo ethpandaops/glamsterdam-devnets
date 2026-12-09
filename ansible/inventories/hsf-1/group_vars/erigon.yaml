@@ -7,6 +7,9 @@ bootstrap_default_user_authorized_keys_github_team_el: >-
 
 # role: ethpandaops.general.snapshot_fetcher
 snapshot_fetcher_out_dir: /data/erigon
+# If a restored erigon is still retiring (freezing) blocks when the chain goes live and gets stuck
+# (every newPayload/FCU -> SYNCING; v3.7.1 retire deadlock, sepsf-2), add --snap.stop via
+# erigon_host_extra_args.
 
 # role: ethpandaops.general.ethereum_node
 ethereum_node_el: erigon
@@ -35,18 +38,20 @@ erigon_shadowfork_args:
   # Shadowfork hook: makes the erigon role re-run `init` over the restored chaindata
   # and stops erigon from swapping our genesis.json config for its built-in hoodi one.
   - --keep.stored.chain.config=true
-  # With hoodi's network id erigon starts its embedded CL (caplin): it would sync real
-  # hoodi past the snapshot and answered our CL's engine calls with "caplin is enabled".
+  # Otherwise caplin starts and follows the real chain (sepsf-1: it synced real sepolia past the
+  # snapshot and answered our CL's engine calls with "caplin is enabled").
   - --externalcl
-  - --bootnodes={{ ethereum_el_bootnodes | join(',') }}
-  # Engine-API catch-up (>96 blocks behind) needs peers that have our chain; discovery
-  # mostly finds real hoodi nodes. Our snapshot ELs (geth/nethermind/besu/reth) are added
-  # as --staticpeers above.
-  - --discovery.v4=false
-  - --discovery.v5=true
+  # Real hoodi peers share our fork id until amsterdamTime; discovery mostly finds them and a
+  # known chain injects its DNS tree whatever --discovery.dns says. Only --nodiscover stops it
+  # (exclusive with --discovery.v4/v5 and unused --bootnodes). Peers: --staticpeers.
+  - --nodiscover
+  # Never fetch real hoodi snapshot segments: anything frozen past 4170000 is not our chain.
+  - --no-downloader
   - --log.console.verbosity=debug
   # devnet8 block gas limit is 200M; raise the RPC cap so eth_call/estimateGas can simulate full-block txs
   - --rpc.gascap=200000000
+  # ~20k pending txs (default 10000; basefee/queued subpools already 30000)
+  - --txpool.globalslots=20000
   # pprof HTTP server (fetch profiles via port-forward / container IP)
   - --pprof
   - --pprof.addr=0.0.0.0
@@ -108,5 +113,11 @@ prometheus_config: |
       metrics_path: "/debug/metrics/prometheus"
       static_configs:
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"

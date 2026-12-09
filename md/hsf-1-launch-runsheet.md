@@ -1,0 +1,115 @@
+# hsf-1 launch run sheet (hoodi shadowfork, Hoodi Glamsterdam releases)
+
+Prepared 2026-12-09 for launch on 2026-12-10. Network `glamsterdam-hsf-1`; inventory, terraform and
+group_vars are in this repo. Nothing below has been run against real infrastructure yet.
+
+## Facts
+
+| What | Value |
+|---|---|
+| Base | hoodi block **4170000**, `0x97690e56722c438848446bbf8156fef435533cb31f24a0f8096852b7511a92d0`, 2026-12-08 04:59:48 UTC, 60M gas |
+| Snapshots (`snapshots.ethpandaops.io/hoodi/<el>/4170000/snapshot.tar.zst`) | geth 104 GB, besu 95, nethermind 90, reth 56 (v1 layout), erigon 41 (compressed). None exist for ethrex or nimbus-el: they snap-sync from our ELs |
+| Real hoodi Glamsterdam | epoch 143616 = **2026-12-15 19:12:24 UTC** (amsterdamTime 1797361944). Our Gloas must land well before this |
+| Our fork | `gloas_fork_epoch: 40` = genesis + 4h16m. Genesis timestamp in `all.yaml` is a **placeholder** (2026-12-10 14:00 UTC) |
+| Fleet | 41 droplets (msf-2 layout): bootnode, 2 buildoors, 6 CL x 6 EL matrix with 1000 keys each (36000), 2 nimbus-el without keys. `s-8vcpu-32gb-640gb-intel`, VPC 10.37.0.0/16 |
+| Genesis generator | egg **6.2.11** (>= 6.2.10 writes MIN_TRANSACTION_GAS; the CL config then carries every beta.5 key hoodi has) |
+| Hoodi genesis hash / current fork id | `0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b` / `0x23aa1351` (used by bootnodoor) |
+
+Images (`group_vars/all/images.yaml`), all explicitly the clients' Hoodi Glamsterdam releases:
+lighthouse v8.4.0-rc.1, lodestar v2.0.0, nimbus v26.11.2, prysm v7.4.0, teku 26.11.1,
+grandine 3.0.0-rc.5, besu 26.11.3, geth v1.17.11, erigon v3.8.3, nethermind 2.3.0, reth v2.12.1,
+nimbus-eth1 v0.4.5, ethrex 33.0.0. Two are published pre-releases (lighthouse, grandine), which is
+allowed. ethrex 34.0.0-rc.x: its own notes say to stay on 33.0.0 for hoodi.
+
+## Order
+
+All ansible commands run from `ansible/` and pin the inventory and fact cache:
+`ansible.cfg` defaults to devnet-8, and other sessions change that default.
+
+```bash
+export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CONNECTION=tmp/hsf-1
+```
+
+1. **terraform** (`terraform/hsf-1`): `terraform init && terraform plan -out /tmp/hsf-1.tfplan`. Check the plan:
+   41 droplets, every name contains `hsf-1`, and the public records plus cert pack are for `glamsterdam-hsf-1`.
+   Never commit plan files: they contain provider tokens in plaintext. Then apply.
+   Apply writes `ansible/inventories/hsf-1/inventory.ini` and `~/.ssh/config.d/ssh_config.glamsterdam-hsf-1`.
+   If the VPC range collides with another network in the DO account, pick a free `/16` in `main.tf`.
+2. `ansible-playbook playbook.yaml -t init-server`. The first connection is as root (`bootstrap_user`).
+3. **EL p2p firewall, before any EL starts:** run `FW_HOSTS='ethereum_node:bootnode' scripts/shadowfork-ethrex-firewall.sh hsf-1`.
+   Real hoodi peers share our fork id until our amsterdamTime. The terraform firewall already limits inbound
+   30303 to the fleet. This script also catches our ELs' outbound dials to real peers.
+4. **Snapshot restore:** `ansible-playbook shadowfork.yaml`. Follow progress with `docker logs -f snapshot-fetcher`.
+   It does not depend on the genesis time. While it runs, pre-pull the client images (ad hoc `docker pull`).
+5. **Pick `ethereum_genesis_timestamp`** about 30 min after the last restore finishes. Gloas lands at that
+   time + 15360 s. Commit the value.
+6. `ansible-playbook playbook.yaml -l '!nimbusel'`. This generates the genesis on localhost
+   (`network-configs/hsf-1`, validator keys) and deploys everything else.
+   `kubernetes/hsf-1` is generated too: commit and push it to master right away (ArgoCD syncs from master).
+7. **Static EL peers:** collect `admin_nodeInfo.enode` from bootnode-1 and the geth, nethermind, besu and reth
+   hosts. Put them in `shadowfork_el_static_enodes` (all.yaml), then run
+   `-t ethereum_node -l 'erigon:ethrex'` and re-run the firewall script, since container IPs can change.
+   Until this is done, erigon has no peers (`--nodiscover`, static peers only). That is fine at the
+   shadowfork head; it only needs peers for catch-up.
+8. **Pre-genesis gate:** `scripts/shadowfork-pregenesis-check.sh hsf-1` must print PASS.
+   It checks head 4170000 plus hash on every restored EL, `eth_config` next activation = amsterdamTime,
+   EIP-8282 code, fleet-only peers, unique node ids and disk.
+   Ethrex and nimbusel are skipped: they have no snapshot.
+9. **After genesis:** check `/eth/v1/beacon/genesis` on every CL, check that dora shows validator names
+   (`kubectl --context services -n glamsterdam-hsf-1 rollout restart deployment/dora` if not), and
+   watch ethrex finish snap sync.
+10. **After Gloas finalizes:** run `playbook.yaml -l nimbusel`. msf-2's nimbus-el snap sync needed a
+    post-Amsterdam pivot and the static enodes.
+11. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
+    `-target=digitalocean_firewall.main`, then run `FW_HOSTS='ethereum_node:bootnode' scripts/shadowfork-ethrex-firewall.sh hsf-1 --remove`.
+    Fork ids now differ from real hoodi, and keeping p2p closed blocks external syncers.
+
+## Gotchas carried over (msf-1/msf-2/sepsf)
+
+- **Fact cache:** a `-l` run without `tmp/hsf-1` facts renders empty bootnode lists. **nethermind 2.3.0
+  exits at start-up on an empty `--Network.Bootnodes=`** (verified locally). Fill the cache first.
+  Before a host's first `-t ethereum_node`, delete its stale cache file.
+- **Re-genesis after CLs started = phantom chain.** Stop the CLs, delete the beacon DBs (keep VC slashing
+  protection), `docker restart bootnodoor`, and delete the GENESIS_TIME key in the lodestar VC DB.
+- **erigon:** `--externalcl`, `--nodiscover`, `--no-downloader` and `--keep.stored.chain.config` are all
+  required. Without them, caplin follows real hoodi, real hoodi segments get fetched, and our genesis.json
+  gets swapped for the built-in one. If a restored erigon gets stuck at the first post-genesis block with
+  every newPayload returning SYNCING, add `--snap.stop` (host_vars `erigon_host_extra_args`).
+  `lodestar-erigon-1` already has it, inherited from hsf-0.
+- **nimbus CL ignores `GAS_LIMIT_SCHEDULE`** (still "Unknown constants" in v26.11.2). `--suggested-gas-limit=200000000`
+  stays, or its blocks pull the limit back toward 60M after the fork. The schedule is advisory
+  (consensus-specs beta.5: "introduces no new validity rules").
+- **nethermind 2.3.0:** `Init.MemoryHint` is ignored (dropped). `Discovery.Bootnodes` is deprecated, so
+  `Network.Bootnodes` is used. Opening the 2.2.2 snapshot starts a one-way receipts migration in the
+  background. `Pruning.Mode=None` on a flat DB means archive. See the local DB check below for what the
+  hoodi snapshot actually does.
+- **teku:** `JAVA_OPTS=-XX:-UseBASE64Intrinsics` (CVE-2026-114938 stopgap, as on devnet-8). Graffiti
+  uses `inventory_hostname`, because teku rejects graffiti over 32 bytes.
+- **bootnodoor** fork ids hash the real hoodi genesis (set in bootnode.yaml), not `deposit_contract_block_hash.txt`.
+- **buildoor:** builder deposits need to finalize before the fork to be onboarded. Epoch 40 leaves time.
+  A local run with Gloas at epoch 4 never activated a builder (self-build only).
+- `nginx-proxy-gen` can render a vhost before its cert exists (`tlsv1 unrecognized name`); fix with `docker restart nginx-proxy-gen`.
+- Tooling keys (sops + `kubernetes/secrets.sops.yaml`): every key has 0 hoodi ETH and no 7702 code at hoodi
+  head (checked 2026-12-09), so replay onto real hoodi is not a risk.
+
+## Local verification (2026-12-09, this host, `~/devnets/hsf-1/`)
+
+- **Release matrix (Kurtosis `config/release-matrix.yaml`):** all 13 release images, mainnet preset, Fulu
+  and BPO2 at genesis, Gloas at epoch 4, spamoor from genesis, egg 6.2.11 via ethereum-package.
+  - Forked at slot 128. All 7 ELs stayed on one head, all CLs agreed, and the chain finalized every epoch
+    after the fork.
+  - About 10% of slots were missed or orphaned after the fork. The host was overloaded at the time
+    (a parallel snapshot extraction, two other enclaves, swap), and lighthouse logged
+    "Block broadcast was delayed".
+- **Genesis:** egg 6.2.11 shadowfork output for hoodi 4170000. The CL config has every key hoodi's
+  config has. besu 26.11.3 loads the EL genesis with hoodi's genesis hash, fork id `0x23aa1351` and next
+  activation = amsterdamTime.
+- **Snapshot DB check (`scripts/db-check.sh`):** each hoodi 4170000 snapshot was opened with its release
+  image and the fleet's args on an isolated network. Expected: head 4170000 with the right hash, chain id
+  560048, `eth_config` next = amsterdamTime, builder contracts listed.
+  - erigon v3.8.3: OK. Genesis block body is pruned; the fork id matches real hoodi.
+  - reth v2.12.1: OK.
+  - nethermind, besu, geth: see `~/devnets/hsf-1/db-check-part2.log`.
+- **Flags:** every flag the roles and group_vars pass was checked against each image's `--help`. Hidden
+  flags (teku `--X...`, nimbus-el `--debug-*`) and the nethermind `Discovery.*` keys were verified by
+  starting the binaries.

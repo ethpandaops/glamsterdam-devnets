@@ -32,8 +32,8 @@ besu_container_command_extra_args:
   # version, so skip the datadir version check.
   - --sync-mode=FULL
   - --version-compatibility-protection=false
-  # ethrex has no snapshot and snap-syncs from the restored nodes; besu serves snap
-  # only when asked (geth and nethermind do by default).
+  # ethrex and nimbus-el have no snapshot and snap-sync from the restored nodes; besu serves
+  # snap only when asked (geth and nethermind do by default).
   - --snapsync-server-enabled=true
   - --data-storage-format=BONSAI
   - --bonsai-limit-trie-logs-enabled=false
@@ -42,6 +42,8 @@ besu_container_command_extra_args:
   - --rpc-http-max-active-connections=1000
   # devnet8 block gas limit is 200M; raise the RPC cap so eth_call/estimateGas can simulate full-block txs
   - --rpc-gas-cap=200000000
+  # ~20k pending txs: layered pool sorts 10000 by default; the byte-capped layers (75 MB) hold the rest
+  - --tx-pool-max-prioritized=20000
 besu_container_pull: true
 
 prometheus_config: |
@@ -98,5 +100,11 @@ prometheus_config: |
       metrics_path: "/metrics"
       static_configs:
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"

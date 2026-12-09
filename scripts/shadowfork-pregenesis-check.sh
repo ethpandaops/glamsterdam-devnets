@@ -45,8 +45,12 @@ printf 'expect head %s %s, amsterdamTime %s\n' "$height" "$want_hash" "$amsterda
 # --- genesis.json / CL genesis ---
 jq -e '[.alloc | keys[] | select(startswith("0x") | not)] | length == 0' "$meta/genesis.json" >/dev/null \
   && ok "genesis.json alloc keys 0x-prefixed" || bad "genesis.json alloc keys without 0x (run scripts/normalize-shadowfork-genesis.py)"
-jq -e '.config.withdrawalRequestContractAddress and .config.consolidationRequestContractAddress' "$meta/genesis.json" >/dev/null \
-  && ok "genesis.json request contract addresses" || bad "genesis.json lacks withdrawal/consolidation request addresses (besu)"
+# mainnet's genesis needs the request contract addresses for besu (normalize script, chain id 1
+# only); hoodi's egg genesis has none and besu 26.11.3 loads it with the default predeploys.
+if [ "$(jq -r '.config.chainId' "$meta/genesis.json")" = 1 ]; then
+  jq -e '.config.withdrawalRequestContractAddress and .config.consolidationRequestContractAddress' "$meta/genesis.json" >/dev/null \
+    && ok "genesis.json request contract addresses" || bad "genesis.json lacks withdrawal/consolidation request addresses (besu)"
+fi
 extra="$(jq -r '.config | keys[] | select(endswith("Time"))' "$meta/genesis.json" \
   | grep -vxE 'shanghaiTime|cancunTime|pragueTime|osakaTime|bpo1Time|bpo2Time|amsterdamTime' || true)"
 [ -z "$extra" ] && ok "genesis.json fork times" || bad "genesis.json has unexpected fork times: $extra"
@@ -80,7 +84,10 @@ fmt="${RPC_URL_FMT:-}"
 [ -n "$fmt" ] || fmt="https://$user:$pass@rpc-{host}.srv.glamsterdam-$net.ethpandaops.io"
 fleet="$(grep -oE 'ansible_host=[0-9.]+' "$inv" | cut -d= -f2 | sort -u)"
 # nimbusel has no snapshot and starts after Gloas (snap sync), so it cannot be at the head yet.
-hosts="$(cd "$root/ansible" && ansible -i "$inv" 'ethereum_node:bootnode:!nimbusel' --list-hosts 2>/dev/null | tail -n +2 | tr -d ' ')"
+# Same for ethrex when its group_vars restore nothing (hoodi: no ethrex snapshot, it snap-syncs).
+skip='!nimbusel'
+[ -n "$(yq '.snapshot_fetcher_out_dir // ""' "$root/ansible/inventories/$net/group_vars/ethrex.yaml")" ] || skip="$skip:!ethrex"
+hosts="$(cd "$root/ansible" && ansible -i "$inv" "ethereum_node:bootnode:$skip" --list-hosts 2>/dev/null | tail -n +2 | tr -d ' ')"
 rpc() { curl -sf --max-time 15 -X POST -H 'content-type: application/json' \
   --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$2\",\"params\":$3}" "${fmt//\{host\}/$1}"; }
 ids="$(mktemp)"

@@ -5,7 +5,7 @@
 ethereum_cl_bootnodes: >-
   {{
     (
-      ['lighthouse-geth-1', 'prysm-nethermind-1', 'teku-besu-1', 'nimbus-reth-1']
+      ['lighthouse-geth-1', 'teku-nethermind-1', 'nimbus-besu-1', 'prysm-reth-1']
       | map('extract', hostvars, ['ethereum_node_fact_discovery_cl_enr'])
       | select('defined')
       | list
@@ -15,7 +15,7 @@ ethereum_cl_bootnodes: >-
 ethereum_el_bootnodes: >-
   {{
     (
-      ['lighthouse-geth-1', 'prysm-nethermind-1', 'teku-besu-1', 'nimbus-reth-1']
+      ['lighthouse-geth-1', 'teku-nethermind-1', 'nimbus-besu-1', 'prysm-reth-1']
       | map('extract', hostvars, ['ethereum_node_fact_discovery_el_enr'])
       | select('defined')
       | list
@@ -51,7 +51,9 @@ bootnodoor_ui_port: 8004
 bootnodoor_enr_ip: "{{ ansible_host }}"
 
 bootnodoor_el_config: /network-config/genesis.json
-bootnodoor_el_genesis_hash: /network-config/deposit_contract_block_hash.txt
+# Fork ids hash the real (hoodi) genesis; deposit_contract_block_hash.txt is the shadowfork head
+# and would make every EL fork id wrong (msf-1).
+bootnodoor_el_genesis_hash: "0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b"
 bootnodoor_cl_config: /network-config/config.yaml
 bootnodoor_cl_gvr: /network-config/genesis_validators_root.txt
 bootnodoor_container_volumes_extra:
@@ -99,7 +101,7 @@ prysm_container_command_extra_bootnode_args: >-
 # role: ethpandaops.general.ethereum_node
 ethereum_node_el: geth
 
-# role: ethpandaops.general.snapshot_fetcher (bootnode is not in the geth group)
+# role: ethpandaops.general.snapshot_fetcher (bootnode is not in the geth group; see geth.yaml)
 snapshot_fetcher_out_dir: /data/geth/geth
 
 # role: ethpandaops.general.geth
@@ -119,11 +121,16 @@ geth_container_command_extra_args:
   - --http.vhosts=*
   - --networkid={{ ethereum_network_id }}
   - --syncmode=full
+  # Without --bootnodes geth falls back to hoodi's bootnodes (empty is fine: none).
+  - --bootnodes={{ ethereum_el_bootnodes | join(',') }}
+  # ~20k pending txs (default 4096+1024 slots of 32 KiB, 1024 queued)
+  - --txpool.globalslots=20000
+  - --txpool.globalqueue=5000
   # no --gcmode=archive: the restored hoodi snapshot is a pruned datadir
 geth_container_pull: true
 # role: ethpandaops.general.prometheus
 prometheus_remote_push_url: https://victoriametrics-public.analytics.production.platform.ethpandaops.io/insert/1/prometheus  # victoriametrics.ethdevops.io no longer resolves
-prometheus_remote_write_username: "{{ ethereum_network_name }}"
+prometheus_remote_write_username: "{{ ethereum_network_name }}"  # gateway tags ingress_user=<username>; the sops one is devnet-8's
 prometheus_remote_write_password: "{{ secret_prometheus_remote_write.password }}"
 prometheus_config: |
   global:
@@ -173,5 +180,11 @@ prometheus_config: |
       metrics_path: "/metrics"
       static_configs:
         - targets: ["{{ vars[ethereum_node_cl + '_container_name'] }}:{{ ethereum_node_cl_ports_metrics }}"]
+          labels:
+            instance: "{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ inventory_hostname }}"

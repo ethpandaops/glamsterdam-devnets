@@ -27,16 +27,23 @@ nethermind_container_command_extra_args:
   # Restored hoodi snapshot: the built-in hoodi config with our genesis.json as
   # the chainspec (same genesis hash, amsterdamTime moved) and the db the snapshot
   # ships. The preset turns on fast/snap sync; pin both off so nethermind only ever
-  # resumes from the restored db (ethrex is the only snap syncer on this network).
+  # resumes from the restored db (ethrex and nimbus-el are the snap syncers on this network).
   - --config=hoodi
   - --Init.ChainSpecPath=/network-config/genesis.json
   - --Init.BaseDbPath=nethermind_db/hoodi
   - --Sync.FastSync=false
   - --Sync.SnapSync=false
   - --JsonRpc.EnabledModules=Eth,Subscribe,TxPool,Web3,Personal,Proof,Net,Parity,Health,Rpc,Admin
-  - --Discovery.Bootnodes={{ ethereum_el_bootnodes | join(',') }}
+  # Discovery.Bootnodes is deprecated in 2.3.0 (merged into Network.Bootnodes)
+  - --Network.Bootnodes={{ ethereum_el_bootnodes | join(',') }}
   - --Discovery.DiscoveryVersion=V5
+  # the hoodi preset otherwise adds hoodi's DNS tree and default discv5 bootnodes
+  - --Network.EnableEnrDiscovery=false
+  - --Discovery.UseDefaultDiscv5Bootnodes=false
   - --Pruning.Mode=None
+  # ~20k pending txs (default 2048). 2.3.0 dropped MemoryHintMan.cs and ignores Init.MemoryHint,
+  # so msf-2's MemoryHint bump (needed for Size=20000 on 2.1.0) is gone.
+  - --TxPool.Size=20000
   - --log=INFO
   - --Seq.MinLevel=Info
   - --Seq.ServerUrl={{ nethermind_seq_server }}
@@ -98,5 +105,11 @@ prometheus_config: |
       metrics_path: "/metrics"
       static_configs:
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"

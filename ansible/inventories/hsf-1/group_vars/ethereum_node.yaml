@@ -10,7 +10,7 @@ ethereum_cl_bootnodes: >-
     )
     +
     (
-      [primary_bootnode, 'lighthouse-geth-1', 'prysm-nethermind-1', 'teku-besu-1', 'nimbus-reth-1']
+      [primary_bootnode, 'lighthouse-geth-1', 'prysm-geth-1', 'teku-nethermind-1', 'nimbus-besu-1', 'prysm-reth-1', 'teku-erigon-1']
       | map('extract', hostvars, ['ethereum_node_fact_discovery_cl_enr'])
       | select('defined')
       | reject('equalto', '')
@@ -29,7 +29,7 @@ ethereum_el_bootnodes: >-
     )
     +
     (
-      [primary_bootnode, 'lighthouse-geth-1', 'prysm-nethermind-1', 'teku-besu-1', 'nimbus-reth-1']
+      [primary_bootnode, 'lighthouse-geth-1', 'prysm-geth-1', 'teku-nethermind-1', 'nimbus-besu-1', 'prysm-reth-1', 'teku-erigon-1']
       | map('extract', hostvars, ['ethereum_node_fact_discovery_el_enr'])
       | select('defined')
       | reject('equalto', '')
@@ -64,7 +64,7 @@ brakebear_config: |
 
 # role: ethpandaops.general.prometheus
 prometheus_remote_push_url: https://victoriametrics-public.analytics.production.platform.ethpandaops.io/insert/1/prometheus
-prometheus_remote_write_username: "{{ ethereum_network_name }}"
+prometheus_remote_write_username: "{{ ethereum_network_name }}"  # gateway tags ingress_user=<username>; the sops one is devnet-8's
 prometheus_remote_write_password: "{{ secret_prometheus_remote_write.password }}"
 prometheus_config: |
   global:
@@ -114,5 +114,11 @@ prometheus_config: |
       metrics_path: "/metrics"
       static_configs:
         - targets: ["{{ vars[ethereum_node_cl + '_container_name'] }}:{{ ethereum_node_cl_ports_metrics }}"]
+          labels:
+            instance: "{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ inventory_hostname }}"

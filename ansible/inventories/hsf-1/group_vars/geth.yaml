@@ -5,7 +5,9 @@ bootstrap_default_user_authorized_keys_github_team_el: >-
   {{ (query('ethpandaops.general.url_cached', coredevs_api_url ~ '/api/v1/users/geth?format=txt') | select | list)
      + geth_extra_github_users }}
 
-# role: ethpandaops.general.snapshot_fetcher (snapshot layout: chaindata/ at the top)
+# role: ethpandaops.general.snapshot_fetcher: a geth archive is geth's instance dir, unprefixed
+# (snapshots.ethpandaops.io and benchmarkoor snapshot export alike), so it goes under <datadir>/geth.
+# Extracted flat, geth opens chaindata/ but misses triedb/merkle.journal and rewinds its head.
 snapshot_fetcher_out_dir: /data/geth/geth
 
 # role: ethpandaops.general.ethereum_node
@@ -33,6 +35,9 @@ geth_container_command_extra_args:
   - --discovery.v5=true
   # devnet8 block gas limit is 200M; raise the RPC cap so eth_estimateGas/eth_call can simulate full-block txs
   - --rpc.gascap=200000000
+  # ~20k pending txs (default 4096+1024 slots of 32 KiB, 1024 queued)
+  - --txpool.globalslots=20000
+  - --txpool.globalqueue=5000
 geth_container_pull: true
 
 prometheus_config: |
@@ -89,5 +94,11 @@ prometheus_config: |
       metrics_path: "/debug/metrics/prometheus"
       static_configs:
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"

@@ -36,8 +36,11 @@ ethrex_container_command_extra_args:
   - "--p2p.discv4={{ 'true' if shadowfork_el_static_enodes | length > 0 else 'false' }}"
   - "--p2p.discv5={{ 'false' if shadowfork_el_static_enodes | length > 0 else 'true' }}"
   - --http.api=eth,net,web3,admin
+  # ~20k pending txs (default 10000)
+  - --mempool.maxsize=20000
   # No hoodi ethrex snapshot exists: snap-sync the state from the restored
-  # geth/nethermind/besu/reth nodes (full sync would replay 3.86M hoodi blocks).
+  # nodes that serve snap (geth, nethermind, besu with --snapsync-server-enabled); full sync
+  # would replay 4.17M hoodi blocks.
   - --syncmode=snap
 
 prometheus_config: |
@@ -94,5 +97,11 @@ prometheus_config: |
       metrics_path: "/metrics"
       static_configs:
         - targets: ["execution:{{ ethereum_node_el_ports_metrics }}"]
+          labels:
+            instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
+    - job_name: "xatu_sentry"
+      metrics_path: "/metrics"
+      static_configs:
+        - targets: ["xatu-sentry:9090"]
           labels:
             instance: "{{ ethereum_network_name }}-{{ inventory_hostname }}"
