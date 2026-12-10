@@ -258,9 +258,8 @@ gen_kubernetes_config_dora_xatu_enabled: true
 gen_kubernetes_config_dugtrio_extra_env:
   - name: PROXY_BLOCK_FINALIZED_STATES
     value: "true"
-# Don't let tooling call debug/trace endpoints: disable dora execution indexer
-# trace fetching (debug_traceBlockBy*) and the tracoor chart entirely.
-gen_kubernetes_config_dora_execution_indexer_traces: false
+# Dora execution indexer trace fetching (debug_traceBlockBy*) enabled; tracoor stays disabled.
+gen_kubernetes_config_dora_execution_indexer_traces: true
 gen_kubernetes_config_disabled_services:
   - tracoor
   - xatu-relay-monitor

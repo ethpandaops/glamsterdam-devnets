@@ -41,7 +41,7 @@ dora:
   executionIndexerEnabled: True
   executionIndexerRetention: 336h
   executionIndexerDetailsEnabled: true
-  executionIndexerTracesEnabled: False
+  executionIndexerTracesEnabled: True
   executionIndexerDetailsMaxSize: "100GB"
 
   
