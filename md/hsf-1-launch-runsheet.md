@@ -91,6 +91,10 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
     `../scripts/fund-shadowfork.sh hsf-1 --dry-run`, then `../scripts/fund-shadowfork.sh hsf-1`.
     Re-run until nothing is short. Builder deposits must land and finalize well before epoch 40 (aim for
     about epoch 30). Otherwise the fork runs self-build only.
+    The faucet and the agent faucet are both enabled (not in `gen_kubernetes_config_disabled_services`).
+    Their wallets are in the script's list: the faucet sends from mnemonic index 4 (`faucet_private_key`
+    in `kubernetes/secrets.sops.yaml`). The agent faucet pays claims from `0x877d…04da` and backs the
+    status balance from `0x2aa5…40d5`, 5M ETH each. They hand out nothing until this step has run.
 11. **After Gloas finalizes:** run `playbook.yaml -l nimbusel`. msf-2's nimbus-el snap sync needed a
     post-Amsterdam pivot and the static enodes.
 12. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
