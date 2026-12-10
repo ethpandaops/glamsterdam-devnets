@@ -35,7 +35,7 @@ ethrex_container_command_extra_args:
   - "--bootnodes={{ (shadowfork_el_static_enodes if shadowfork_el_static_enodes | length > 0 else ethereum_el_bootnodes) | join(',') }}"
   - "--p2p.discv4={{ 'true' if shadowfork_el_static_enodes | length > 0 else 'false' }}"
   - "--p2p.discv5={{ 'false' if shadowfork_el_static_enodes | length > 0 else 'true' }}"
-  - --http.api=eth,net,web3,admin
+  - --http.api=eth,net,web3,admin,debug
   # ~20k pending txs (default 10000)
   - --mempool.maxsize=20000
   # No hoodi ethrex snapshot exists: snap-sync the state from the restored

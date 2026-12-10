@@ -30,7 +30,7 @@ erigon_container_command_extra_args: >-
      + ((['--staticpeers=' ~ (shadowfork_el_static_enodes | join(','))]) if shadowfork_el_static_enodes | length > 0 else [])
      + (erigon_host_extra_args | default([])) }}
 erigon_shadowfork_args:
-  - --http.api=eth,erigon,engine,web3,net,txpool,admin
+  - --http.api=eth,erigon,engine,web3,net,debug,trace,txpool,admin
   - --http.vhosts=*
   - --ws
   - --networkid={{ ethereum_network_id }}

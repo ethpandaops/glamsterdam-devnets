@@ -258,10 +258,9 @@ gen_kubernetes_config_dora_xatu_enabled: true
 gen_kubernetes_config_dugtrio_extra_env:
   - name: PROXY_BLOCK_FINALIZED_STATES
     value: "true"
-# Dora execution indexer trace fetching (debug_traceBlockBy*) enabled; tracoor stays disabled.
+# Dora execution indexer trace fetching (debug_traceBlockBy*) and tracoor enabled.
 gen_kubernetes_config_dora_execution_indexer_traces: true
 gen_kubernetes_config_disabled_services:
-  - tracoor
   - xatu-relay-monitor
 # No startup assertoor tests: the deploy-eip8282-contracts playbook devnet-8 ran
 # is not needed, both builder contracts already exist on hoodi.

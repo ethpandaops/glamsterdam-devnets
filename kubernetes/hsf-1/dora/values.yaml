@@ -43,6 +43,8 @@ dora:
   executionIndexerDetailsEnabled: true
   executionIndexerTracesEnabled: True
   executionIndexerDetailsMaxSize: "100GB"
+  tracoorUrl: "https://tracoor.glamsterdam-hsf-1.ethpandaops.io"
+  tracoorNetwork: "glamsterdam-hsf-1"
 
   
   extraEnv:

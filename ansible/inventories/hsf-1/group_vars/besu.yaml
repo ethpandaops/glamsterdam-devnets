@@ -26,7 +26,7 @@ besu_container_command_extra_args:
   - --genesis-file=/network-config/genesis.json
   - --bootnodes={{ ethereum_el_bootnodes | join(',') }}
   - --discovery-mode=V5
-  - --rpc-http-api=ADMIN,ETH,MINER,NET,TXPOOL,WEB3
+  - --rpc-http-api=ADMIN,ETH,MINER,NET,TXPOOL,WEB3,DEBUG,TRACE
   # Restored hoodi snapshot: nothing to sync, FULL just follows the CL from the
   # snapshot head (fusaka shadowforks). The snapshot may come from another besu
   # version, so skip the datadir version check.

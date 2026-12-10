@@ -36,7 +36,8 @@ nimbusel_shadowfork_args:
   - --debug-snap-sync=true
   # keep partial state across restarts (default: moved to a ~ backup)
   - --debug-snap-sync-resume=true
-  - --rpc-api=admin,eth
+  - --rpc-api=admin,eth,debug
+  - --ws-api=admin,eth,debug
   - --ws-api=admin,eth
   - --log-level=DEBUG
   - --debug-parallel-state-root=true

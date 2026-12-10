@@ -33,7 +33,7 @@ nethermind_container_command_extra_args:
   - --Init.BaseDbPath=nethermind_db/hoodi
   - --Sync.FastSync=false
   - --Sync.SnapSync=false
-  - --JsonRpc.EnabledModules=Eth,Subscribe,TxPool,Web3,Personal,Proof,Net,Parity,Health,Rpc,Admin
+  - --JsonRpc.EnabledModules=Eth,Subscribe,Trace,TxPool,Web3,Personal,Proof,Net,Parity,Health,Rpc,Debug,Admin
   # Discovery.Bootnodes is deprecated in 2.3.0 (merged into Network.Bootnodes)
   - --Network.Bootnodes={{ ethereum_el_bootnodes | join(',') }}
   - --Discovery.DiscoveryVersion=V5
