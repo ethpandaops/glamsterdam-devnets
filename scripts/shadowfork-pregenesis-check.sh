@@ -82,7 +82,10 @@ user="$(sops -d --extract '["secret_nginx_shared_basic_auth"]["name"]' "$vars/al
 pass="$(sops -d --extract '["secret_nginx_shared_basic_auth"]["password"]' "$vars/all.sops.yaml")"
 fmt="${RPC_URL_FMT:-}"
 [ -n "$fmt" ] || fmt="https://$user:$pass@rpc-{host}.srv.glamsterdam-$net.ethpandaops.io"
-fleet="$(grep -oE 'ansible_host=[0-9.]+' "$inv" | cut -d= -f2 | sort -u)"
+PY="$(command -v python3 2>/dev/null || true)"
+if [ -z "$PY" ] || ! "$PY" -c '' >/dev/null 2>&1; then
+  PY=/usr/bin/python3
+fi
 # nimbusel has no snapshot and starts after Gloas (snap sync), so it cannot be at the head yet.
 # Same for ethrex when its group_vars restore nothing (hoodi: no ethrex snapshot, it snap-syncs).
 skip='!nimbusel'
@@ -122,9 +125,77 @@ for h in $hosts; do
   else
     bad "$h: no connected EL peers or net_peerCount unavailable"
   fi
-  # every public IPv4 in admin_peers must be ours (private/container addresses are skipped)
-  foreign="$(rpc "$h" admin_peers '[]' 2>/dev/null | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u \
-    | grep -vE '^(10|127)\.|^172\.(1[6-9]|2[0-9]|3[01])\.|^192\.168\.' | grep -vxF "$fleet" || true)"
+  # every public IPv4 or IPv6 peer in admin_peers must be ours (private/local/container addresses are skipped)
+  foreign="$(rpc "$h" admin_peers '[]' 2>/dev/null | "$PY" - "$inv" <<'PY'
+import ipaddress, json, re, sys
+
+fleet_v4 = set()
+fleet_v6 = []
+with open(sys.argv[1]) as f:
+    for line in f:
+        m4 = re.search(r'\bansible_host=([0-9.]+)', line)
+        if m4:
+            fleet_v4.add(m4.group(1))
+        m6 = re.search(r'\bipv6=([0-9a-fA-F:]+)', line)
+        if m6:
+            mc = re.search(r'\bcloud=([^\s]+)', line)
+            plen = 64 if (mc and mc.group(1) == 'hetzner') else 124
+            fleet_v6.append(ipaddress.ip_network(f"{m6.group(1)}/{plen}", strict=False))
+
+raw = sys.stdin.read()
+candidates = []
+try:
+    data = json.loads(raw)
+    peers = data.get("result") or []
+    for p in peers:
+        if not isinstance(p, dict):
+            continue
+        net = p.get("network") or {}
+        if isinstance(net, dict):
+            for k in ("remoteAddress", "remote_address"):
+                if isinstance(net.get(k), str):
+                    candidates.append(net[k])
+        enode = p.get("enode")
+        if isinstance(enode, str) and "@" in enode:
+            candidates.append(enode.split("@", 1)[1].split("?", 1)[0])
+except Exception:
+    candidates = re.findall(r'\[[0-9a-fA-F:]+\]|(?:[0-9]{1,3}\.){3}[0-9]{1,3}', raw)
+
+def parse_host(val):
+    val = val.strip()
+    if val.startswith("["):
+        end = val.find("]")
+        if end != -1:
+            val = val[1:end]
+    elif val.count(":") == 1:
+        val = val.split(":", 1)[0]
+    val = val.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(val)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip
+
+bad_ips = set()
+for c in candidates:
+    ip = parse_host(c)
+    if ip is None:
+        continue
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        continue
+    if isinstance(ip, ipaddress.IPv4Address):
+        if str(ip) not in fleet_v4:
+            bad_ips.add(str(ip))
+    else:
+        if not any(ip in net for net in fleet_v6):
+            bad_ips.add(str(ip))
+
+for b in sorted(bad_ips):
+    print(b)
+PY
+  )"
   [ -z "$foreign" ] && ok "$h peers fleet-only" || bad "$h non-fleet peers: $(echo $foreign)"
 done
 dups="$(awk '{print $1}' "$ids" | sort | uniq -d)"

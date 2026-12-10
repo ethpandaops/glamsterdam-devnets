@@ -10,7 +10,7 @@ group_vars are in this repo. Nothing below has been run against real infrastruct
 | Base | hoodi block **4170000**, `0x97690e56722c438848446bbf8156fef435533cb31f24a0f8096852b7511a92d0`, 2026-12-08 04:59:48 UTC, 60M gas |
 | Snapshots (`snapshots.ethpandaops.io/hoodi/<el>/4170000/snapshot.tar.zst`) | geth 104 GB, besu 95, nethermind 90, reth 56 (v1 layout), erigon 41 (compressed). None exist for ethrex or nimbus-el: they snap-sync from our ELs |
 | Real hoodi Glamsterdam | epoch 143616 = **2026-12-15 19:12:24 UTC** (amsterdamTime 1797361944). Our Gloas must land well before this |
-| Our fork | `gloas_fork_epoch: 40` = genesis + 4h16m. Genesis timestamp in `all.yaml` is a **placeholder** (2026-12-10 14:00 UTC) |
+| Our fork | `gloas_fork_epoch: 12` = genesis + 76m48s. Genesis target: `1796907600` (2026-12-10 13:00:00 UTC / 14:00:00 CET) -> Gloas 14:16:48 UTC / 15:16:48 CET |
 | Fleet | 41 droplets (msf-2 layout): bootnode, 2 buildoors, 6 CL x 6 EL matrix with 1000 keys each (36000), 2 nimbus-el without keys. `s-8vcpu-32gb-640gb-intel`, VPC 10.37.0.0/16 |
 | Genesis generator | egg **6.2.11** (>= 6.2.10 writes MIN_TRANSACTION_GAS; the CL config then carries every beta.5 key hoodi has) |
 | Hoodi genesis hash / current fork id | `0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b` / `0x23aa1351` (used by bootnodoor) |
@@ -30,7 +30,7 @@ then fail with no message, because they hide ansible's stderr.
 
 ```bash
 cd ansible
-export ASDF_PYTHON_VERSION=3.12.12 ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CONNECTION=tmp/hsf-1
+export ASDF_PYTHON_VERSION=3.12.12 MITOGEN_POOL_SIZE=64 ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CONNECTION=tmp/hsf-1
 ./install_dependencies.sh   # vendor/ collection must be current master (upgradoor_agent role, hsf-1 vars)
 ansible-playbook --syntax-check playbook.yaml shadowfork.yaml
 ```
@@ -66,22 +66,25 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
    4. Commit **`network-configs/hsf-1` and `kubernetes/hsf-1` together** and push them to master right
       away. The config chart, dora, checkpointz and buildoor's validator-ranges URL all proxy
       `raw.githubusercontent.com/.../master/network-configs/hsf-1/...`.
-   5. **Start the xatu release build for hsf-1:**
-      `gh workflow run devnet-release-branches.yaml -R ethpandaops/xatu`.
-      The platform creates hsf-1's xatu server, consumoor and migrator once `kubernetes/hsf-1` is on master.
-      Their image `xatu:glamsterdam-hsf-1-debian` comes from `release/glamsterdam-hsf-1`, which an hourly
+   5. **Start the xatu & xatu-cbt release builds for hsf-1:**
+      ```bash
+      gh workflow run devnet-release-branches.yaml -R ethpandaops/xatu
+      gh workflow run devnet-release-branches.yaml -R ethpandaops/xatu-cbt
+      ```
+      The platform creates hsf-1's xatu server, consumoor, migrator and cbt once `kubernetes/hsf-1` is on master.
+      Their `glamsterdam-hsf-1` images come from `release/glamsterdam-hsf-1`, which an hourly
       job (at :23) cuts. The build then takes 17–40 min. Until then,
       `glamsterdam-hsf-1-ingest.xatu.ethpandaops.io` answers 404 and the sentries can't ship.
 7. **Static EL peers:** `network-configs/hsf-1/metadata/enodes.txt` (written at the end of step 6) lists every
    EL enode. Put the bootnode-1, geth, nethermind, besu and reth ones in `shadowfork_el_static_enodes`
    (all.yaml), then run `-t ethereum_node -l 'erigon:ethrex:nimbusel'`. **Then re-run the firewall script from step 3**,
-   now that the execution containers and their IPs exist.
+   now that the execution containers and their IPv4/IPv6 addresses exist.
    Until this is done, erigon and nimbus-el have no peers (static peers only). That is fine at the
    shadowfork head; erigon only needs peers for catch-up.
 8. **Pre-genesis gate:** `../scripts/shadowfork-pregenesis-check.sh hsf-1` must print PASS.
    It checks head 4170000 plus hash on every restored EL, `eth_config` next activation = amsterdamTime,
-   EIP-8282 code, fleet-only peers, unique node ids and disk.
-   Ethrex and nimbusel are skipped: they have no snapshot. It checks IPv4 peers only.
+   EIP-8282 code, fleet-only IPv4/IPv6 peers, unique node ids and disk.
+   Ethrex and nimbusel are skipped: they have no snapshot.
 9. **After genesis:** check `/eth/v1/beacon/genesis` on every CL, check that dora shows validator names
    (`kubectl --context services -n glamsterdam-hsf-1 rollout restart deployment/dora` if not), and
    watch ethrex finish snap sync. Check that xatu data arrives for `glamsterdam-hsf-1`.
@@ -109,7 +112,7 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
     data"). It runs from step 6, but v0.4.5 takes its pivot only from a finalized post-Amsterdam header
     (BALs exist only after Amsterdam). Until then it logs "No BAL support yet (needs Amsterdam or later)";
     that is expected. msf-2's v0.4.2 had no such wait, which is why msf-2 deployed it only after Gloas finalized.
-12. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
+12. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `["0.0.0.0/0", "::/0"]` and apply with
     `-target=digitalocean_firewall.main`, then run `FW_HOSTS='ethereum_node:bootnode' ../scripts/shadowfork-ethrex-firewall.sh hsf-1 --remove`.
     Fork ids now differ from real hoodi, and keeping p2p closed blocks external syncers.
 

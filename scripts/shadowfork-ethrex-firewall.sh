@@ -23,6 +23,10 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 inv="$root/ansible/inventories/$net/inventory.ini"
 [ -f "$inv" ] || { echo "error: $inv not found (run terraform apply first)" >&2; exit 1; }
 chain="SF-P2P"
+PY="$(command -v python3 2>/dev/null || true)"
+if [ -z "$PY" ] || ! "$PY" -c '' >/dev/null 2>&1; then
+  PY=/usr/bin/python3
+fi
 
 script="$(mktemp)"; trap 'rm -f "$script"' EXIT
 {
@@ -41,22 +45,50 @@ script="$(mktemp)"; trap 'rm -f "$script"' EXIT
       # destination too: outbound to our droplets passes, to anything else on 30303 is dropped.
       echo "iptables -A \$C -d $ip -j RETURN"
     done
-    # the EL's traffic to its own containers (snooper, nginx) and the VPC
+    # Routed IPv6 prefixes for our fleet (/64 on Hetzner, /124 on DigitalOcean; matches 00-defaults.yaml).
+    "$PY" - "$inv" <<'PY'
+import ipaddress, re, sys
+prefixes = set()
+with open(sys.argv[1]) as f:
+    for line in f:
+        m6 = re.search(r'\bipv6=([0-9a-fA-F:]+)', line)
+        if not m6:
+            continue
+        mc = re.search(r'\bcloud=([^\s]+)', line)
+        plen = 64 if (mc and mc.group(1) == 'hetzner') else 124
+        prefixes.add(str(ipaddress.ip_network(f"{m6.group(1)}/{plen}", strict=False)))
+for p in sorted(prefixes):
+    print(f"ip6tables -A $C -s {p} -j RETURN")
+    print(f"ip6tables -A $C -d {p} -j RETURN")
+PY
+    # the EL's traffic to its own containers (snooper, nginx) and the VPC / local IPv6
     echo 'for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8; do iptables -A $C -d $n -j RETURN; done'
+    echo 'for n in ::1/128 fe80::/10 fc00::/7; do ip6tables -A $C -d $n -j RETURN; done'
+    echo 'ip6tables -A $C -p ipv6-icmp -j RETURN'
     for ip in ${FW_ALLOW_EXTRA:-}; do
-      echo "iptables -A \$C -s $ip -j RETURN"
-      echo "iptables -A \$C -d $ip -j RETURN"
+      case "$ip" in
+        *:*)
+          echo "ip6tables -A \$C -s $ip -j RETURN"
+          echo "ip6tables -A \$C -d $ip -j RETURN"
+          ;;
+        *)
+          echo "iptables -A \$C -s $ip -j RETURN"
+          echo "iptables -A \$C -d $ip -j RETURN"
+          ;;
+      esac
     done
     echo 'iptables -A $C -j DROP'
     echo 'ip6tables -A $C -j DROP'
     echo 'for t in iptables ip6tables; do for p in tcp udp; do for d in --dport --sport; do $t -I DOCKER-USER 1 -p $p $d 30303 -j $C; done; done; done'
-    echo 'el=$(docker inspect execution --format "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}" 2>/dev/null | cut -d" " -f1)'
+    echo 'el=$(docker inspect execution --format "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}" 2>/dev/null | awk "{print \$1}" || true)'
+    echo 'el6=$(docker inspect execution --format "{{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}} {{end}}" 2>/dev/null | awk "{print \$1}" || true)'
     echo '[ -z "$el" ] || iptables -I DOCKER-USER 1 -s "$el" -j $C'
-    echo 'echo "allowed=$(iptables -S $C | grep -c -- "-s .* RETURN") docker-user-jumps=$(iptables -S DOCKER-USER | grep -c $C)+$(ip6tables -S DOCKER-USER | grep -c $C) el=${el:-none}"'
+    echo '[ -z "$el6" ] || ip6tables -I DOCKER-USER 1 -s "$el6" -j $C'
+    echo 'echo "allowed=$(iptables -S $C | grep -c -- "-s .* RETURN" || true)+$(ip6tables -S $C | grep -c -- "-s .* RETURN" || true) docker-user-jumps=$(iptables -S DOCKER-USER | grep -c $C || true)+$(ip6tables -S DOCKER-USER | grep -c $C || true) el=${el:-none} el6=${el6:-none}"'
   fi
 } > "$script"
 
 cd "$root/ansible"
 # One line per host; hosts that failed or were unreachable are listed as such.
 ansible -i "$inv" "${FW_HOSTS:-ethrex:nimbusel}" -b -o -m script -a "$script" 2>/dev/null \
-  | sed -nE 's/^([^ ]+) \| [A-Z]+ .*(allowed=[0-9]+ docker-user-jumps=[0-9]+\+[0-9]+ el=[0-9a-z.]+|removed).*/\1 \2/p; t; s/^([^ ]+) \| (FAILED|UNREACHABLE).*/\1 \2/p' | sort
+  | sed -nE 's/^([^ ]+) \| [A-Z]+ .*(allowed=[0-9]+\+[0-9]+ docker-user-jumps=[0-9]+\+[0-9]+ el=[0-9a-z.]+ el6=[0-9a-z:]+|removed).*/\1 \2/p; t; s/^([^ ]+) \| (FAILED|UNREACHABLE).*/\1 \2/p' | sort

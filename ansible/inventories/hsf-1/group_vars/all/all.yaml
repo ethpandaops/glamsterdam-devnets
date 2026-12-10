@@ -51,20 +51,19 @@ ethereum_genesis_network_seed: glamsterdam-hsf-1
 ethereum_genesis_chain_id: "560048"
 ethereum_genesis_fork_version_suffix: "{{ 999999 | random(start=100000, seed=ethereum_genesis_network_seed) }}"
 ethereum_genesis_generator_output_dir: ../network-configs/{{ network_iteration }}
-# PLACEHOLDER 2026-12-10 14:00:00 UTC -> Gloas at epoch 40 = 18:16:00 UTC. Re-pick once
-# shadowfork.yaml has restored every snapshot (~30 min after the last one). Our Gloas must land
-# well before hoodi's own: 2026-12-15 19:12:24 UTC (epoch 143616, amsterdamTime 1797361944).
-ethereum_genesis_timestamp: 1796911200
+# 2026-12-10 13:00:00 UTC (14:00:00 CET) -> Gloas at epoch 12 = 14:16:48 UTC (15:16:48 CET).
+# Re-check once shadowfork.yaml finishes restoring snapshots (before running -t ethereum_genesis).
+# Must land well before hoodi's own Gloas: 2026-12-15 19:12:24 UTC (epoch 143616, amsterdamTime 1797361944).
+ethereum_genesis_timestamp: 1796907600
 ethereum_genesis_timedelay: 0
 # Hoodi block 4170000: 2026-12-08 04:59:48 UTC, hash
 # 0x97690e56722c438848446bbf8156fef435533cb31f24a0f8096852b7511a92d0, 60M gas, 44 txs.
 # Snapshots exist at this height for geth/nethermind/besu/reth/erigon (no ethrex/nimbus-el
 # snapshot exists); never use "latest" (old heights get deleted: 3860000 and 240000 are gone).
 shadowfork_height: 4170000
-# Live Fulu -> Gloas transition 40 epochs (4h16m) after genesis: time for the pre-fork pool and
-# for buildoor's builder deposits to finalize before onboarding (is_active_builder needs
-# deposit_epoch < finalized epoch).
-gloas_fork_epoch: 40
+# Live Fulu -> Gloas transition 12 epochs (76m48s) after genesis: time for wallet funding
+# from the withdrawal sweep, buildoor builder deposit finalization, and ethrex snap sync.
+gloas_fork_epoch: 12
 # 36 supernodes x 1000 keys (terraform/hsf-1/nodes.tf). A reduced fleet passes its own total
 # with -e, or finality never comes (participation is counted against this number).
 ethereum_genesis_validator_count: 36000
@@ -172,6 +171,10 @@ bootstrap_default_user_authorized_keys_github: >
   }}
 
 node_exporter_container_image: "{{ default_tooling_images.node_exporter }}"
+# Container-level CPU/memory (EL/CL cgroup RSS vs droplet RAM); see playbook.yaml.
+# v0.60+: v0.52 cannot map containers on hosts using the containerd image store.
+cadvisor_enabled: true
+cadvisor_container_image: ghcr.io/google/cadvisor:v0.60.6@sha256:b8e7d1093144fd088f425ff003d75a4aa405de075db78dae3bc563730b1bd07a
 prometheus_container_image: "{{ default_tooling_images.prometheus }}"
 vector_container_image: "{{ default_tooling_images.vector }}"
 json_rpc_snooper_container_image: "{{ default_tooling_images.json_rpc_snooper }}"
@@ -427,6 +430,7 @@ vector_config: |
     type = "docker_logs"
     exclude_containers = [
       "{{ vector_container_name }}",
+      "cadvisor",
       "ethereum-metrics-exporter",
       "nginx-proxy",
       "node_exporter",
