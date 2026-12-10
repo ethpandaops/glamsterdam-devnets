@@ -1,0 +1,26 @@
+# Ansible managed. Don't change this file manually. Template info: /vendor/collections/ansible_collections/ethpandaops/general/roles/generate_kubernetes_config/templates/dugtrio-deny.yaml.j2
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: glamsterdam-hsf-1-dugtrio-deny
+  annotations:
+    traefik.ingress.kubernetes.io/router.priority: "2000"
+    traefik.ingress.kubernetes.io/router.middlewares: traefik-devnets-allow-none@kubernetescrd
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  ingressClassName: traefik-devnets
+  rules:
+  {{- range .Values.dugtrio.ingress.hosts }}
+  - host: {{ .host | quote }}
+    http:
+      paths:
+      {{- range list "/sessions" "/metrics" "/caplin" "/grandine" "/lighthouse" "/lodestar" "/nimbus" "/prysm" "/teku" "/eth/v1/lodestar" "/eth/v2/lodestar" }}
+      - path: {{ . }}
+        pathType: Prefix
+        backend:
+          service:
+            name: {{ $.Values.dugtrio.fullnameOverride }}
+            port:
+              name: http
+      {{- end }}
+  {{- end }}

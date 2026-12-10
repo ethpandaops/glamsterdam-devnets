@@ -1,0 +1,6 @@
+dependencies:
+- name: powfaucet
+  repository: https://ethpandaops.github.io/ethereum-helm-charts
+  version: 1.3.2
+digest: sha256:e333c65ffbc7ba9d2f1592979db90f198bac884ab60edb9c7ff051a856e2c8d3
+generated: "2026-12-10T12:22:52.487809686Z"
