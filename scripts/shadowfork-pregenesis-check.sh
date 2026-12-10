@@ -126,7 +126,8 @@ for h in $hosts; do
     bad "$h: no connected EL peers or net_peerCount unavailable"
   fi
   # every public IPv4 or IPv6 peer in admin_peers must be ours (private/local/container addresses are skipped)
-  foreign="$(rpc "$h" admin_peers '[]' 2>/dev/null | "$PY" - "$inv" <<'PY'
+  peers_json="$(rpc "$h" admin_peers '[]' 2>/dev/null || true)"
+  foreign="$("$PY" - "$inv" "$peers_json" <<'PY'
 import ipaddress, json, re, sys
 
 fleet_v4 = set()
@@ -142,7 +143,7 @@ with open(sys.argv[1]) as f:
             plen = 64 if (mc and mc.group(1) == 'hetzner') else 124
             fleet_v6.append(ipaddress.ip_network(f"{m6.group(1)}/{plen}", strict=False))
 
-raw = sys.stdin.read()
+raw = sys.argv[2]
 candidates = []
 try:
     data = json.loads(raw)
