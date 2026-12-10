@@ -61,7 +61,7 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
    1. `ansible-playbook playbook.yaml -t ethereum_genesis` (localhost only). This writes `network-configs/hsf-1`.
    2. Move `network-configs/hsf-1/metadata/mnemonics.yaml` out of the repo. It is gitignored, but
       `ethereum_testnet_config` syncs that directory to all 41 hosts.
-   3. `ansible-playbook playbook.yaml -l '!nimbusel'`. This deploys everything else and generates
+   3. `ansible-playbook playbook.yaml`. This deploys everything, nimbus-el included, and generates
       `kubernetes/hsf-1`.
    4. Commit **`network-configs/hsf-1` and `kubernetes/hsf-1` together** and push them to master right
       away. The config chart, dora, checkpointz and buildoor's validator-ranges URL all proxy
@@ -74,10 +74,10 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
       `glamsterdam-hsf-1-ingest.xatu.ethpandaops.io` answers 404 and the sentries can't ship.
 7. **Static EL peers:** `network-configs/hsf-1/metadata/enodes.txt` (written at the end of step 6) lists every
    EL enode. Put the bootnode-1, geth, nethermind, besu and reth ones in `shadowfork_el_static_enodes`
-   (all.yaml), then run `-t ethereum_node -l 'erigon:ethrex'`. **Then re-run the firewall script from step 3**,
+   (all.yaml), then run `-t ethereum_node -l 'erigon:ethrex:nimbusel'`. **Then re-run the firewall script from step 3**,
    now that the execution containers and their IPs exist.
-   Until this is done, erigon has no peers (`--nodiscover`, static peers only). That is fine at the
-   shadowfork head; it only needs peers for catch-up.
+   Until this is done, erigon and nimbus-el have no peers (static peers only). That is fine at the
+   shadowfork head; erigon only needs peers for catch-up.
 8. **Pre-genesis gate:** `../scripts/shadowfork-pregenesis-check.sh hsf-1` must print PASS.
    It checks head 4170000 plus hash on every restored EL, `eth_config` next activation = amsterdamTime,
    EIP-8282 code, fleet-only peers, unique node ids and disk.
@@ -105,8 +105,10 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
     Their wallets are in the script's list: the faucet sends from mnemonic index 4 (`faucet_private_key`
     in `kubernetes/secrets.sops.yaml`). The agent faucet pays claims from `0x877d…04da` and backs the
     status balance from `0x2aa5…40d5`, 5M ETH each. They hand out nothing until this step has run.
-11. **After Gloas finalizes:** run `playbook.yaml -l nimbusel`. msf-2's nimbus-el snap sync needed a
-    post-Amsterdam pivot and the static enodes.
+11. **After Gloas finalizes:** check that nimbus-el started its snap sync ("Start downloading pivot state
+    data"). It runs from step 6, but v0.4.5 takes its pivot only from a finalized post-Amsterdam header
+    (BALs exist only after Amsterdam). Until then it logs "No BAL support yet (needs Amsterdam or later)";
+    that is expected. msf-2's v0.4.2 had no such wait, which is why msf-2 deployed it only after Gloas finalized.
 12. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
     `-target=digitalocean_firewall.main`, then run `FW_HOSTS='ethereum_node:bootnode' ../scripts/shadowfork-ethrex-firewall.sh hsf-1 --remove`.
     Fork ids now differ from real hoodi, and keeping p2p closed blocks external syncers.

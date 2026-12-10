@@ -19,8 +19,10 @@ nimbusel_container_volumes:
   - "{{ nimbusel_datadir }}:/data"
   - "{{ nimbusel_auth_jwt_path }}:/execution-auth.jwt:ro"
   - "{{ eth_testnet_config_dir }}:/network-config:ro"
-# Start these only after Gloas has finalized (playbook.yaml -l '!nimbusel' before): msf-2's
-# v0.4.2 snap sync needed a post-Amsterdam pivot (bals_download.nim:78) and the static enodes.
+# Deployed with the rest of the fleet. Its snap sync needs a post-Amsterdam pivot (BALs only exist
+# after Amsterdam). v0.4.5 waits for a finalized post-Amsterdam header and logs "No BAL support yet"
+# until then (sync/snap/worker/download.nim verifyAmsterdamOrLater). msf-2's v0.4.2 had no wait,
+# so msf-2 started it only after Gloas finalized. Needs the static enodes (step 7) for peers.
 # No hoodi nimbus-el snapshot: snap-sync from the restored ELs (experimental, hidden
 # --debug-snap-sync). Peer only with our snapshot ELs: real hoodi peers share our fork ID
 # until amsterdamTime and would serve hoodi's state. Discovery off,
