@@ -85,6 +85,16 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
 9. **After genesis:** check `/eth/v1/beacon/genesis` on every CL, check that dora shows validator names
    (`kubectl --context services -n glamsterdam-hsf-1 rollout restart deployment/dora` if not), and
    watch ethrex finish snap sync. Check that xatu data arrives for `glamsterdam-hsf-1`.
+   **ethrex snap sync is untested on hoodi state.** A local test was killed by an unrelated `kurtosis clean -a`.
+   - ethrex 33.0.0 treats a pivot as stale by its timestamp, so it only syncs once our chain moves:
+     after genesis, not before.
+   - Its snap servers are geth (8), nethermind (7) and besu (6). reth and erigon don't serve snap/1.
+   - Watch:
+     - `admin_peers` on an ethrex host lists those servers;
+     - `eth_syncing` progresses;
+     - `eth_blockNumber` reaches the fleet head (the EL health gate).
+   - ethrex holds 6000 of 36000 keys. If it never finishes, the chain still finalizes at about 83%,
+     unless erigon stalls at the same time (then exactly 2/3).
 10. **Fund the tooling, from about epoch 1.** A shadowfork genesis has no premines. Every wallet,
     including buildoor's (mnemonic 12 and 21), spamoor, the faucet and assertoor, is funded from the
     withdrawal sweep to mnemonic index 0:
