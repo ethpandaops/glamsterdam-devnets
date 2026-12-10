@@ -33,6 +33,9 @@ geth_container_command_extra_args:
   - --bootnodes={{ ethereum_el_bootnodes | join(',') }}
   - --discovery.v4=false
   - --discovery.v5=true
+  # Our genesis hash is hoodi's, so geth would otherwise add hoodi's DNS tree
+  # (all.hoodi.ethdisco.net) and dial real hoodi peers. Empty disables it.
+  - --discovery.dns=
   # devnet8 block gas limit is 200M; raise the RPC cap so eth_estimateGas/eth_call can simulate full-block txs
   - --rpc.gascap=200000000
   # ~20k pending txs (default 4096+1024 slots of 32 KiB, 1024 queued)

@@ -24,11 +24,18 @@ allowed. ethrex 34.0.0-rc.x: its own notes say to stay on 33.0.0 for hoodi.
 ## Order
 
 All ansible commands run from `ansible/` and pin the inventory and fact cache:
-`ansible.cfg` defaults to devnet-8, and other sessions change that default.
+`ansible.cfg` defaults to devnet-8, and other sessions change that default. The repo's `.tool-versions`
+asks for python 3.14.10. On hosts that lack it, every `ansible*` call exits 126, and the helper scripts
+then fail with no message, because they hide ansible's stderr.
 
 ```bash
-export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CONNECTION=tmp/hsf-1
+cd ansible
+export ASDF_PYTHON_VERSION=3.12.12 ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CONNECTION=tmp/hsf-1
+./install_dependencies.sh   # vendor/ collection must be current master (upgradoor_agent role, hsf-1 vars)
+ansible-playbook --syntax-check playbook.yaml shadowfork.yaml
 ```
+
+Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
 
 1. **terraform** (`terraform/hsf-1`): `terraform init && terraform plan -out /tmp/hsf-1.tfplan`. Check the plan:
    41 droplets, every name contains `hsf-1`, and the public records plus cert pack are for `glamsterdam-hsf-1`.
@@ -36,32 +43,58 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
    Apply writes `ansible/inventories/hsf-1/inventory.ini` and `~/.ssh/config.d/ssh_config.glamsterdam-hsf-1`.
    If the VPC range collides with another network in the DO account, pick a free `/16` in `main.tf`.
 2. `ansible-playbook playbook.yaml -t init-server`. The first connection is as root (`bootstrap_user`).
-3. **EL p2p firewall, before any EL starts:** run `FW_HOSTS='ethereum_node:bootnode' scripts/shadowfork-ethrex-firewall.sh hsf-1`.
+3. **EL p2p firewall:** `FW_HOSTS='ethereum_node:bootnode' ../scripts/shadowfork-ethrex-firewall.sh hsf-1`.
    Real hoodi peers share our fork id until our amsterdamTime. The terraform firewall already limits inbound
-   30303 to the fleet. This script also catches our ELs' outbound dials to real peers.
+   30303 to the fleet. With no `execution` container running yet, this run only installs the port-30303
+   rules. The rule that catches all outbound traffic from the EL container needs its IP, so re-run the
+   script in step 7 and after any EL container is recreated.
 4. **Snapshot restore:** `ansible-playbook shadowfork.yaml`. Follow progress with `docker logs -f snapshot-fetcher`.
    It does not depend on the genesis time. While it runs, pre-pull the client images (ad hoc `docker pull`).
-5. **Pick `ethereum_genesis_timestamp`** about 30 min after the last restore finishes. Gloas lands at that
-   time + 15360 s. Commit the value.
-6. `ansible-playbook playbook.yaml -l '!nimbusel'`. This generates the genesis on localhost
-   (`network-configs/hsf-1`, validator keys) and deploys everything else.
-   `kubernetes/hsf-1` is generated too: commit and push it to master right away (ArgoCD syncs from master).
-7. **Static EL peers:** collect `admin_nodeInfo.enode` from bootnode-1 and the geth, nethermind, besu and reth
-   hosts. Put them in `shadowfork_el_static_enodes` (all.yaml), then run
-   `-t ethereum_node -l 'erigon:ethrex'` and re-run the firewall script, since container IPs can change.
+5. **Pick `ethereum_genesis_timestamp`** at least **60–75 min after step 6 starts**. Before genesis it has
+   to cover the genesis and 36k-key generation, the 41-host deploy (including chown of 100+ GB datadirs),
+   nethermind's 138-block start-up replay, step 7, and the gate. Gloas lands at that time + 15360 s, which
+   must stay well before hoodi's 2026-12-15 19:12:24 UTC. Commit the value.
+   **Genesis is generated once:** the `ethereum_genesis` role skips generation when `network-configs/hsf-1`
+   exists. Don't run any genesis or full playbook before the timestamp is final. If you have to redo it,
+   delete `network-configs/hsf-1` first.
+6. **Genesis, then deploy.**
+   1. `ansible-playbook playbook.yaml -t ethereum_genesis` (localhost only). This writes `network-configs/hsf-1`.
+   2. Move `network-configs/hsf-1/metadata/mnemonics.yaml` out of the repo. It is gitignored, but
+      `ethereum_testnet_config` syncs that directory to all 41 hosts.
+   3. `ansible-playbook playbook.yaml -l '!nimbusel'`. This deploys everything else and generates
+      `kubernetes/hsf-1`.
+   4. Commit **`network-configs/hsf-1` and `kubernetes/hsf-1` together** and push them to master right
+      away. The config chart, dora, checkpointz and buildoor's validator-ranges URL all proxy
+      `raw.githubusercontent.com/.../master/network-configs/hsf-1/...`.
+   5. **Start the xatu release build for hsf-1:**
+      `gh workflow run devnet-release-branches.yaml -R ethpandaops/xatu`.
+      The platform creates hsf-1's xatu server, consumoor and migrator once `kubernetes/hsf-1` is on master.
+      Their image `xatu:glamsterdam-hsf-1-debian` comes from `release/glamsterdam-hsf-1`, which an hourly
+      job (at :23) cuts. The build then takes 17–40 min. Until then,
+      `glamsterdam-hsf-1-ingest.xatu.ethpandaops.io` answers 404 and the sentries can't ship.
+7. **Static EL peers:** `network-configs/hsf-1/metadata/enodes.txt` (written at the end of step 6) lists every
+   EL enode. Put the bootnode-1, geth, nethermind, besu and reth ones in `shadowfork_el_static_enodes`
+   (all.yaml), then run `-t ethereum_node -l 'erigon:ethrex'`. **Then re-run the firewall script from step 3**,
+   now that the execution containers and their IPs exist.
    Until this is done, erigon has no peers (`--nodiscover`, static peers only). That is fine at the
    shadowfork head; it only needs peers for catch-up.
-8. **Pre-genesis gate:** `scripts/shadowfork-pregenesis-check.sh hsf-1` must print PASS.
+8. **Pre-genesis gate:** `../scripts/shadowfork-pregenesis-check.sh hsf-1` must print PASS.
    It checks head 4170000 plus hash on every restored EL, `eth_config` next activation = amsterdamTime,
    EIP-8282 code, fleet-only peers, unique node ids and disk.
-   Ethrex and nimbusel are skipped: they have no snapshot.
+   Ethrex and nimbusel are skipped: they have no snapshot. It checks IPv4 peers only.
 9. **After genesis:** check `/eth/v1/beacon/genesis` on every CL, check that dora shows validator names
    (`kubectl --context services -n glamsterdam-hsf-1 rollout restart deployment/dora` if not), and
-   watch ethrex finish snap sync.
-10. **After Gloas finalizes:** run `playbook.yaml -l nimbusel`. msf-2's nimbus-el snap sync needed a
+   watch ethrex finish snap sync. Check that xatu data arrives for `glamsterdam-hsf-1`.
+10. **Fund the tooling, from about epoch 1.** A shadowfork genesis has no premines. Every wallet,
+    including buildoor's (mnemonic 12 and 21), spamoor, the faucet and assertoor, is funded from the
+    withdrawal sweep to mnemonic index 0:
+    `../scripts/fund-shadowfork.sh hsf-1 --dry-run`, then `../scripts/fund-shadowfork.sh hsf-1`.
+    Re-run until nothing is short. Builder deposits must land and finalize well before epoch 40 (aim for
+    about epoch 30). Otherwise the fork runs self-build only.
+11. **After Gloas finalizes:** run `playbook.yaml -l nimbusel`. msf-2's nimbus-el snap sync needed a
     post-Amsterdam pivot and the static enodes.
-11. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
-    `-target=digitalocean_firewall.main`, then run `FW_HOSTS='ethereum_node:bootnode' scripts/shadowfork-ethrex-firewall.sh hsf-1 --remove`.
+12. **After the fork:** open EL p2p. Set terraform `firewall.tf` 30303 to `0.0.0.0/0` and apply with
+    `-target=digitalocean_firewall.main`, then run `FW_HOSTS='ethereum_node:bootnode' ../scripts/shadowfork-ethrex-firewall.sh hsf-1 --remove`.
     Fork ids now differ from real hoodi, and keeping p2p closed blocks external syncers.
 
 ## Gotchas carried over (msf-1/msf-2/sepsf)
@@ -104,6 +137,20 @@ export ANSIBLE_INVENTORY=inventories/hsf-1/inventory.ini ANSIBLE_CACHE_PLUGIN_CO
 - `nginx-proxy-gen` can render a vhost before its cert exists (`tlsv1 unrecognized name`); fix with `docker restart nginx-proxy-gen`.
 - Tooling keys (sops + `kubernetes/secrets.sops.yaml`): every key has 0 hoodi ETH and no 7702 code at hoodi
   head (checked 2026-12-09), so replay onto real hoodi is not a risk.
+- **geth DNS discovery:** our genesis hash is hoodi's, so geth v1.17.11 adds `all.hoodi.ethdisco.net`
+  by default (`SetDNSDiscoveryDefaults`). `--discovery.dns=` (empty) in geth.yaml and bootnode.yaml turns
+  it off, as verified with `geth --hoodi --discovery.dns= dumpconfig`.
+- **Platform (Dec 2026), no repo changes needed:**
+  - Metrics and logs users are created from `group_vars/all/ingress.sops.yaml` under the network name.
+    `glamsterdam-hsf-1` was accepted by the VictoriaMetrics and OTLP gateways on 2026-12-10.
+  - Core ArgoCD deploys `kubernetes/hsf-1` to namespace `glamsterdam-hsf-1` (traefik admits `-hsf-`).
+  - DNS and the cert come from this repo's terraform.
+  - devnet-class adds xatu ingest, cbt, mimicry, dimhouse and tysm per `kubernetes/<dir>`.
+    Shadowforks get no archive node, cannon or discovery, so there are no `canonical_*` tables.
+  - dimhouse and tysm need `ethpandaops/{dimhouse,tysm}:glamsterdam-hsf-1` builds, which are not
+    automatic. Until someone builds them, those pods sit in ImagePullBackOff.
+- **CPU steal:** 8 hosts land in ams3/nyc3, including two CL bootnode ENR sources (lighthouse-geth-1,
+  teku-erigon-1). Check the region before blaming a client for slow blocks.
 
 ## Local verification (2026-12-09, this host, `~/devnets/hsf-1/`)
 

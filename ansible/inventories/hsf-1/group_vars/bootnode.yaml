@@ -123,6 +123,9 @@ geth_container_command_extra_args:
   - --syncmode=full
   # Without --bootnodes geth falls back to hoodi's bootnodes (empty is fine: none).
   - --bootnodes={{ ethereum_el_bootnodes | join(',') }}
+  # Our genesis hash is hoodi's, so geth would otherwise add hoodi's DNS tree
+  # (all.hoodi.ethdisco.net) and dial real hoodi peers. Empty disables it.
+  - --discovery.dns=
   # ~20k pending txs (default 4096+1024 slots of 32 KiB, 1024 queued)
   - --txpool.globalslots=20000
   - --txpool.globalqueue=5000
