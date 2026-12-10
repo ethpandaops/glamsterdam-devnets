@@ -149,8 +149,8 @@ Scripts live in the repo root, so from `ansible/` call them as `../scripts/...`.
     Shadowforks get no archive node, cannon or discovery, so there are no `canonical_*` tables.
   - dimhouse and tysm need `ethpandaops/{dimhouse,tysm}:glamsterdam-hsf-1` builds, which are not
     automatic. Until someone builds them, those pods sit in ImagePullBackOff.
-- **CPU steal:** 8 hosts land in ams3/nyc3, including two CL bootnode ENR sources (lighthouse-geth-1,
-  teku-erigon-1). Check the region before blaming a client for slow blocks.
+- **CPU steal:** nyc3 is out of the region list. 4 hosts still land in ams3 (lighthouse-nethermind-1,
+  prysm-nethermind-1, prysm-reth-1, teku-reth-1). Check the region before blaming a client for slow blocks.
 
 ## Local verification (2026-12-09, this host, `~/devnets/hsf-1/`)
 

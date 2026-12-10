@@ -22,10 +22,10 @@ variable "digitalocean_fullnode_size" {
 }
 
 variable "digitalocean_regions" {
+  # No nyc3: its shared-vCPU droplets lost 10-22% CPU to steal on earlier networks.
   default = [
     "sgp1",
     "lon1",
-    "nyc3",
     "ams3",
     "fra1",
     "tor1",
