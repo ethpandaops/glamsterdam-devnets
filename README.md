@@ -30,7 +30,7 @@ WIP | [devnet-12](https://notes.ethereum.org/@ethpandaops/glamsterdam-devnet-12)
  🔴 | msf-1 (mainnet shadowfork)| [Network config](network-configs/msf-1)    | [🔗](ansible/inventories/msf-1) | [🔗](terraform/msf-1) | [🔗](kubernetes-archive/msf-1)
  🔴 | msf-2 (mainnet shadowfork, jochemnet release, benchmarking)| [Network config](network-configs/msf-2)    | [🔗](ansible/inventories/msf-2) | [🔗](terraform/msf-2) | [🔗](kubernetes-archive/msf-2)
  🔴 | pbt-1 (PBT migration, MSF-2 baseline; [final snapshots](md/pbt-1-final-snapshots-2026-10-30.md)) | [Network config](network-configs/pbt-1) | [🔗](ansible/inventories/pbt-1) | [🔗](terraform/pbt-1) | [🔗](kubernetes-archive/pbt-1)
-WIP | hsf-1 (hoodi shadowfork, Hoodi Glamsterdam releases, before hoodi's fork on 2026-12-15) | - | [🔗](ansible/inventories/hsf-1) | [🔗](terraform/hsf-1) | -
+ 🔴 | hsf-1 (hoodi shadowfork, Hoodi Glamsterdam releases, before hoodi's fork on 2026-12-15) | [Network config](network-configs/hsf-1) | [🔗](ansible/inventories/hsf-1) | [🔗](terraform/hsf-1) | [🔗](kubernetes-archive/hsf-1)
 # Development
 ## Version management for tools
 
