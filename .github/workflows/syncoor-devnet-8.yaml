@@ -91,7 +91,10 @@ jobs:
     # - 24h -> 1440m
     # - 48h -> 2880m
     # - 72h -> 4320m
-    timeout-minutes: ${{ github.event_name == 'schedule' && 500 || fromJSON(fromJSON(inputs.runconfig || '{}')['run-timeout'] || '1800') }}
+    # Scheduled runs are capped at 130m (120m test run-timeout below). Nearly
+    # every scheduled cell that syncs at all finishes in under an hour; the
+    # rest never sync and used to sit at the old 500m cap.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 130 || fromJSON(fromJSON(inputs.runconfig || '{}')['run-timeout'] || '1800') }}
     runs-on: ${{ fromJSON(inputs.runconfig || '{}')['runs-on'] || 'self-hosted-ghr-size-l-do-x64' }}
     concurrency:
       group: >-
@@ -100,16 +103,19 @@ jobs:
       fail-fast: false
       matrix:
         network: ["glamsterdam-devnet-8"]
+        # Nightly EL clients. erigon, nimbusel and reth are temporarily dropped:
+        # they never finish syncing devnet-8 (reth stays at block 0, erigon stalls
+        # near the head, nimbusel reaches ~25% in 8h) and only hold a runner until
+        # the timeout. To re-add them, put "erigon", "nimbusel" and "reth" back in
+        # the list below. Manual dispatches still default to all seven clients
+        # through the el-client input.
         el-client: >-
           ${{
             fromJSON(format('[{0}]', inputs.el-client || '
               "besu",
-              "erigon",
               "ethrex",
               "geth",
-              "nethermind",
-              "nimbusel",
-              "reth"
+              "nethermind"
           '))}}
         cl-client: >-
           ${{
@@ -215,7 +221,7 @@ jobs:
           echo "s3-path=$S3_PATH" >> $GITHUB_OUTPUT
 
           # Calculate timeout (subtract 10 minutes)
-          TIMEOUT=$(( ${{ github.event_name == 'schedule' && 500 || fromJSON(fromJSON(inputs.runconfig || '{}')['run-timeout'] || '1800') }} - 10 ))
+          TIMEOUT=$(( ${{ github.event_name == 'schedule' && 130 || fromJSON(fromJSON(inputs.runconfig || '{}')['run-timeout'] || '1800') }} - 10 ))
           echo "run-timeout=$TIMEOUT" >> $GITHUB_OUTPUT
 
       - name: Run Syncoor Test
