@@ -5,7 +5,7 @@ forkmon:
   image:
     repository: registry-1.docker.io/skylenet/nodemonitor
     tag: darkmode
-    pullPolicy: IfNotPresent
+    pullPolicy: Always
   ingress:
     enabled: true
     className: traefik-devnets
